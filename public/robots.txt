@@ -1,0 +1,17 @@
+# Playbeat Digital — robots.txt
+# Explicitly allows Google search and Google AdSense crawlers.
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Mediapartners-Google
+Allow: /
+
+User-agent: AdsBot-Google
+Allow: /
+
+User-agent: AdsBot-Google-Mobile
+Allow: /
+
+User-agent: *
+Allow: /
