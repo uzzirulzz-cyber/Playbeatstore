@@ -1,3 +1,4 @@
+import '../styles/adminlte.css';
 import {
   Activity,
   ArrowLeft,
@@ -5,12 +6,15 @@ import {
   Database,
   Eye,
   EyeOff,
+  Facebook,
   Globe,
   Inbox,
+  Instagram,
   KeyRound,
   LayoutDashboard,
   Layers,
   LockKeyhole,
+  MessageCircle,
   PhoneCall,
   Plus,
   RefreshCw,
@@ -18,8 +22,13 @@ import {
   ShoppingBag,
   Trash2,
   Tv,
+  Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { MetaFacebookView } from './MetaFacebookView';
+import { MetaInstagramView } from './MetaInstagramView';
+import { MetaWhatsappView } from './MetaWhatsappView';
+import { fetchMetaOverview, type MetaOverviewResponse } from '../lib/metaApi';
 import type {
   BusinessService,
   ElectronicFirstSyncResult,
@@ -42,7 +51,17 @@ import { IntegrationsView, type WebhookLogEntry } from './IntegrationsView';
 import { IzokoCrmView } from './IzokoCrmView';
 import { OrdersView } from './OrdersView';
 
-export type AdminTab = 'overview' | 'extraction' | 'sections' | 'orders' | 'crm' | 'crm-platform' | 'diagnostics';
+export type AdminTab =
+  | 'overview'
+  | 'extraction'
+  | 'sections'
+  | 'orders'
+  | 'crm'
+  | 'crm-platform'
+  | 'diagnostics'
+  | 'meta-facebook'
+  | 'meta-instagram'
+  | 'meta-whatsapp';
 type SectionManagerTab = 'section1' | 'section2' | 'section3-channels' | 'section3-plans';
 
 interface AdminPanelViewProps {
@@ -87,6 +106,24 @@ export function AdminPanelView({
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [sectionSubTab, setSectionSubTab] = useState<SectionManagerTab>('section1');
   const [saving, setSaving] = useState(false);
+  const [metaOverview, setMetaOverview] = useState<MetaOverviewResponse | null>(null);
+
+  // Meta channel health for the dashboard tiles (Facebook · Instagram · WhatsApp)
+  useEffect(() => {
+    let cancelled = false;
+    const loadMeta = async () => {
+      try {
+        const data = await fetchMetaOverview();
+        if (!cancelled) setMetaOverview(data);
+      } catch {
+        /* dashboard tiles simply show as offline */
+      }
+    };
+    void loadMeta();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleLockAdmin = async () => {
     await adminLogout();
@@ -382,222 +419,276 @@ export function AdminPanelView({
     }
   };
 
-  const adminTabs: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; count?: number }> = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'extraction', label: 'Worldwide Extraction & Sync', icon: Globe, count: digitalProducts.length },
+  const openLeads = serviceInquiries.filter((i) => i.status === 'NEW' || i.status === 'CONTACTED').length;
+
+  const navGroups: Array<{ label: string; items: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; count?: number }> }> = [
     {
-      id: 'sections',
-      label: 'All 3 Sections & Products',
-      icon: Layers,
-      count: digitalProducts.length + businessServices.length + liveTvChannels.length + liveTvPlans.length,
+      label: 'Main',
+      items: [
+        { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'extraction', label: 'Extraction & Sync', icon: Globe, count: digitalProducts.length },
+        {
+          id: 'sections',
+          label: 'All 3 Sections',
+          icon: Layers,
+          count: digitalProducts.length + businessServices.length + liveTvChannels.length + liveTvPlans.length,
+        },
+        { id: 'orders', label: 'Orders Desk', icon: ShoppingBag, count: orders.length },
+      ],
     },
     {
-      id: 'orders',
-      label: 'Orders & Inquiries',
-      icon: ShoppingBag,
-      count: orders.length + serviceInquiries.length,
+      label: 'Meta channels',
+      items: [
+        { id: 'meta-facebook', label: 'Facebook', icon: Facebook },
+        { id: 'meta-instagram', label: 'Instagram', icon: Instagram },
+        { id: 'meta-whatsapp', label: 'WhatsApp', icon: MessageCircle },
+      ],
     },
     {
-      id: 'crm',
-      label: 'Izoko CRM & Catalog',
-      icon: Inbox,
-      count: serviceInquiries.filter((i) => i.status === 'NEW' || i.status === 'CONTACTED').length,
+      label: 'CRM',
+      items: [
+        { id: 'crm', label: 'Leads CRM & Catalog', icon: Inbox, count: openLeads },
+        { id: 'crm-platform', label: 'CRM Platform', icon: PhoneCall },
+      ],
     },
     {
-      id: 'crm-platform',
-      label: 'CRM Platform',
-      icon: PhoneCall,
+      label: 'System',
+      items: [{ id: 'diagnostics', label: 'Gateway Diagnostics', icon: Activity }],
     },
-    { id: 'diagnostics', label: 'Gateway Diagnostics', icon: Activity },
   ];
 
+  const sectionTitles: Record<AdminTab, [string, string]> = {
+    overview: ['Dashboard', 'playbeat.digital · live storefront operations'],
+    extraction: ['Worldwide Extraction & Sync', 'ElectronicFirst supplier catalogue → Section 1'],
+    sections: ['All 3 Sections & Products', 'Digital products · Business services · LIVE TV'],
+    orders: ['Orders & Inquiries Desk', 'Manual payment verification · service proposals'],
+    'meta-facebook': ['Facebook · Messenger', 'Playbeat Digital page inbox & replies'],
+    'meta-instagram': ['Instagram', '@playbeatdigital profile & content'],
+    'meta-whatsapp': ['WhatsApp Business', 'Cloud API status, numbers & templates'],
+    crm: ['Leads CRM & Catalog', 'Pipeline NEW → WON · full catalogue browser'],
+    'crm-platform': ['CRM Platform', 'playbeat-crm-platform console'],
+    diagnostics: ['Gateway Diagnostics', 'Payment rails & integrations'],
+  };
+
   return (
-    <main className="max-w-[1180px] mx-auto px-4 sm:px-6 py-6 space-y-5">
-      {/* Top Admin Command Bar */}
-      <div className="edge rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-[11px] font-bold text-[#ffd958] uppercase tracking-wider">
-            <Shield className="w-4 h-4" />
-            PLAYBEAT DIGITAL · CONFIDENTIAL ADMIN CONSOLE
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">
-            Admin <span className="text-[#1ea0ff]">Control Center</span>
-          </h1>
-          <p className="text-xs text-[#c8d3ea] mt-1">
-            Manage Worldwide supplier extraction, sync affiliate products to Section 1, govern all 3 storefront sections, process orders, and inspect payment gateways.
-          </p>
-        </div>
+    <div className="lte-shell">
+      {/* ── AdminLTE dark sidebar ── */}
+      <aside className="lte-sidebar">
+        <a href="/admin" className="lte-brand">
+          <span className="lte-brand-badge">PB</span>
+          Playbeat Admin
+        </a>
+        <nav className="lte-nav" aria-label="Admin sections">
+          {navGroups.map((group) => (
+            <div key={group.label}>
+              <div className="lte-nav-label">{group.label}</div>
+              {group.items.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`lte-nav-item ${active ? 'active' : ''}`}
+                    onClick={() => setActiveTab(tab.id)}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && <span className="lte-nav-count">{tab.count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+      </aside>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={isSyncing}
-            onClick={() => void onSyncElectronicFirst()}
-            className="yb rounded-full px-4 h-9 text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            Sync Worldwide → Store
-          </button>
-          <button
-            type="button"
-            onClick={onBackToStorefront}
-            className="ob rounded-full px-4 h-9 text-xs font-bold bg-[#061236] hover:bg-[#0b2a8a] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#1ea0ff]" />
-            Buyer Storefront
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleLockAdmin()}
-            className="rounded-full px-4 h-9 text-xs font-bold bg-rose-500/10 border border-rose-500/50 text-rose-200 hover:bg-rose-500/20 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <LockKeyhole className="w-3.5 h-3.5" />
-            Lock Admin
-          </button>
-        </div>
-      </div>
-
-      {/* Admin Navigation Tabs */}
-      <div className="edge rounded-2xl p-1.5 flex flex-wrap gap-1.5" role="tablist">
-        {adminTabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
+      {/* ── Main column ── */}
+      <div className="lte-main">
+        <header className="lte-topbar">
+          <span className="lte-breadcrumb">
+            playbeat.digital / <b>admin</b> · confidential console
+          </span>
+          <div className="lte-topbar-actions">
             <button
-              key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
-                active
-                  ? 'cat-active text-white border border-[#2f8bff]'
-                  : 'text-[#c8d3ea] hover:bg-[#0b2a8a66] hover:text-white'
-              }`}
+              disabled={isSyncing}
+              onClick={() => void onSyncElectronicFirst()}
+              className="lte-btn lte-btn-success lte-btn-sm"
             >
-              <Icon className="w-4 h-4 text-[#ffd958]" />
-              <span>{tab.label}</span>
-              {tab.count !== undefined && (
-                <span className="rounded-full bg-[#040d29] border border-[#2154d4] px-2 py-0.5 text-[10px] font-mono text-[#ffd958]">
-                  {tab.count}
-                </span>
-              )}
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              Sync Worldwide → Store
             </button>
-          );
-        })}
-      </div>
+            <button type="button" onClick={onBackToStorefront} className="lte-btn lte-btn-secondary lte-btn-sm">
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Buyer Storefront
+            </button>
+            <button type="button" onClick={() => void handleLockAdmin()} className="lte-btn lte-btn-danger lte-btn-sm">
+              <LockKeyhole className="w-3.5 h-3.5" />
+              Lock Admin
+            </button>
+          </div>
+        </header>
 
-      {/* ══════════════ TAB 1: OVERVIEW ══════════════ */}
+        <div className="lte-content">
+          <div className="lte-content-header">
+            <h1>{sectionTitles[activeTab][0]}</h1>
+            <span className="lte-crumb">{sectionTitles[activeTab][1]}</span>
+          </div>
+
+          {/* ══════════════ TAB 1: OVERVIEW ══════════════ */}
       {activeTab === 'overview' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
+          {/* Row 1 — store KPIs (AdminLTE small-boxes) */}
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="edge rounded-2xl p-5">
-              <div className="flex items-center justify-between text-xs font-bold text-[#1ea0ff]">
-                <span>SECTION 1 · DIGITAL STORE</span>
-                <KeyRound className="w-4 h-4 text-[#ffd958]" />
-              </div>
-              <p className="text-3xl font-extrabold font-mono text-[#f2f6ff] mt-2">
+            <div className="lte-small-box lte-bg-primary">
+              <KeyRound className="lte-sb-icon" />
+              <div className="lte-sb-label">Section 1 · Digital Store</div>
+              <div className="lte-sb-inner">
                 {digitalProducts.filter((p) => p.published !== false).length}
-                <span className="text-sm text-[#9eb2db]"> / {digitalProducts.length}</span>
-              </p>
-              <p className="text-[11px] text-[#c8d3ea] mt-1">
-                ElectronicFirst Worldwide affiliate SKUs live
-              </p>
+                <span> / {digitalProducts.length} SKUs</span>
+              </div>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('extraction')}>
+                Extraction table &rsaquo;
+              </button>
             </div>
 
-            <div className="edge rounded-2xl p-5">
-              <div className="flex items-center justify-between text-xs font-bold text-[#1ea0ff]">
-                <span>SECTION 2 · SERVICES</span>
-                <Briefcase className="w-4 h-4 text-[#ffd958]" />
-              </div>
-              <p className="text-3xl font-extrabold font-mono text-[#f2f6ff] mt-2">
+            <div className="lte-small-box lte-bg-info">
+              <Briefcase className="lte-sb-icon" />
+              <div className="lte-sb-label">Section 2 · Services</div>
+              <div className="lte-sb-inner">
                 {businessServices.filter((s) => s.published).length}
-                <span className="text-sm text-[#9eb2db]"> / {businessServices.length}</span>
-              </p>
-              <p className="text-[11px] text-[#c8d3ea] mt-1">
-                playbeat.digital/services packages active
-              </p>
+                <span> / {businessServices.length} packages</span>
+              </div>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('sections')}>
+                Manage sections &rsaquo;
+              </button>
             </div>
 
-            <div className="edge rounded-2xl p-5">
-              <div className="flex items-center justify-between text-xs font-bold text-[#1ea0ff]">
-                <span>SECTION 3 · LIVE TV</span>
-                <Tv className="w-4 h-4 text-[#ffd958]" />
+            <div className="lte-small-box lte-bg-purple">
+              <Tv className="lte-sb-icon" />
+              <div className="lte-sb-label">Section 3 · LIVE TV</div>
+              <div className="lte-sb-inner">
+                {liveTvChannels.filter((c) => c.published).length}
+                <span> CH · {liveTvPlans.filter((pl) => pl.published).length} plans</span>
               </div>
-              <p className="text-3xl font-extrabold font-mono text-[#f2f6ff] mt-2">
-                {liveTvChannels.filter((c) => c.published).length} CH ·{' '}
-                {liveTvPlans.filter((pl) => pl.published).length} Plans
-              </p>
-              <p className="text-[11px] text-[#c8d3ea] mt-1">
-                Public FTA directory + Xtream/ActiveCode passes
-              </p>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('sections')}>
+                Manage LIVE TV &rsaquo;
+              </button>
             </div>
 
-            <div className="edge rounded-2xl p-5">
-              <div className="flex items-center justify-between text-xs font-bold text-[#1ea0ff]">
-                <span>ORDERS &amp; PROPOSALS</span>
-                <Database className="w-4 h-4 text-[#ffd958]" />
-              </div>
-              <p className="text-2xl font-extrabold font-mono text-[#ffd958] mt-2">
+            <div className="lte-small-box lte-bg-warning">
+              <Database className="lte-sb-icon" />
+              <div className="lte-sb-label">Orders &amp; Proposals</div>
+              <div className="lte-sb-inner">
                 ₨{totalRevenuePkr.toLocaleString()}
-              </p>
-              <p className="text-[11px] text-[#c8d3ea] mt-1">
-                {orders.length} Orders · {serviceInquiries.length} Service Inquiries
-              </p>
+                <span> · {orders.length} orders</span>
+              </div>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('orders')}>
+                Orders desk &rsaquo;
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2 — Meta channel tiles (live Graph API status) */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="lte-small-box lte-bg-fb">
+              <Facebook className="lte-sb-icon" />
+              <div className="lte-sb-label">Facebook · Messenger</div>
+              <div className="lte-sb-inner">
+                {metaOverview?.facebook ? metaOverview.facebook.fan_count ?? 0 : '—'}
+                <span> page fans</span>
+              </div>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('meta-facebook')}>
+                Open inbox &rsaquo;
+              </button>
+            </div>
+
+            <div className="lte-small-box lte-bg-ig">
+              <Instagram className="lte-sb-icon" />
+              <div className="lte-sb-label">Instagram</div>
+              <div className="lte-sb-inner" style={{ fontSize: '1.15rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {metaOverview?.instagram ? `@${metaOverview.instagram.username}` : '—'}
+                <span> {metaOverview?.instagram?.media_count ?? ''} posts</span>
+              </div>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('meta-instagram')}>
+                Open profile &rsaquo;
+              </button>
+            </div>
+
+            <div className="lte-small-box lte-bg-wa">
+              <MessageCircle className="lte-sb-icon" />
+              <div className="lte-sb-label">WhatsApp Business</div>
+              <div className="lte-sb-inner" style={{ fontSize: '1.3rem' }}>
+                {metaOverview?.whatsapp.connected ? 'Connected' : 'WABA pending'}
+              </div>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('meta-whatsapp')}>
+                Cloud API status &rsaquo;
+              </button>
+            </div>
+
+            <div className="lte-small-box lte-bg-danger">
+              <Users className="lte-sb-icon" />
+              <div className="lte-sb-label">Open CRM Leads</div>
+              <div className="lte-sb-inner">
+                {openLeads}
+                <span> of {serviceInquiries.length} total</span>
+              </div>
+              <button type="button" className="lte-sb-footer" onClick={() => setActiveTab('crm')}>
+                Leads pipeline &rsaquo;
+              </button>
             </div>
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            <div className="edge rounded-2xl p-5 space-y-2.5">
-              <h3 className="font-extrabold text-sm text-[#f2f6ff]">
-                Section 1 · Affiliate Privacy Shield
-              </h3>
-              <p className="text-xs text-[#c8d3ea] leading-relaxed">
-                Buyer API <code className="text-[#ffd958]">/api/storefront/catalog</code> automatically strips supplier URLs and exposes Playbeat Public IDs (<code className="text-[#1ea0ff]">PB-DIG-xxx</code>). Full ElectronicFirst Worldwide URLs &amp; exports remain strictly inside Admin.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('extraction')}
-                className="yb rounded-full px-4 h-8 text-xs font-bold"
-              >
-                Open Extraction Table →
-              </button>
+            <div className="lte-card">
+              <div className="lte-card-body space-y-2.5">
+                <h3 className="font-extrabold text-sm text-white">Section 1 · Affiliate Privacy Shield</h3>
+                <p className="text-xs text-[#adb5bd] leading-relaxed">
+                  Buyer API <code className="text-[#ffd958]">/api/storefront/catalog</code> automatically strips supplier URLs
+                  and exposes Playbeat Public IDs (<code className="text-[#8ec2ff]">PB-DIG-xxx</code>). Full ElectronicFirst
+                  Worldwide URLs &amp; exports remain strictly inside Admin.
+                </p>
+                <button type="button" onClick={() => setActiveTab('extraction')} className="lte-btn lte-btn-sm">
+                  Open Extraction Table →
+                </button>
+              </div>
             </div>
 
-            <div className="edge rounded-2xl p-5 space-y-2.5">
-              <h3 className="font-extrabold text-sm text-[#f2f6ff]">
-                Section 2 &amp; 3 · Unified Catalog CMS
-              </h3>
-              <p className="text-xs text-[#c8d3ea] leading-relaxed">
-                Add new digital products, enterprise business service packages, LIVE TV channels, or Xtream/ActiveCode streaming plans and publish instantly to the buyer storefront.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('sections')}
-                className="yb rounded-full px-4 h-8 text-xs font-bold"
-              >
-                Manage All 3 Sections →
-              </button>
+            <div className="lte-card">
+              <div className="lte-card-body space-y-2.5">
+                <h3 className="font-extrabold text-sm text-white">Section 2 &amp; 3 · Unified Catalog CMS</h3>
+                <p className="text-xs text-[#adb5bd] leading-relaxed">
+                  Add new digital products, enterprise business service packages, LIVE TV channels, or Xtream/ActiveCode
+                  streaming plans and publish instantly to the buyer storefront.
+                </p>
+                <button type="button" onClick={() => setActiveTab('sections')} className="lte-btn lte-btn-sm">
+                  Manage All 3 Sections →
+                </button>
+              </div>
             </div>
 
-            <div className="edge rounded-2xl p-5 space-y-2.5">
-              <h3 className="font-extrabold text-sm text-[#f2f6ff]">
-                Multi-Rail Fulfillment &amp; Gateways
-              </h3>
-              <p className="text-xs text-[#c8d3ea] leading-relaxed">
-                Rapid Gateway PKR (Merchant #{readiness?.rapidGateway.merchantId || '1367'}), PayPal REST v2 ({readiness?.paypal.environment || 'sandbox'}), Manual Bank/Crypto, and ElectronicFirst Partner API v1.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('diagnostics')}
-                className="yb rounded-full px-4 h-8 text-xs font-bold"
-              >
-                Run Gateway Diagnostics →
-              </button>
+            <div className="lte-card">
+              <div className="lte-card-body space-y-2.5">
+                <h3 className="font-extrabold text-sm text-white">Multi-Rail Fulfillment &amp; Gateways</h3>
+                <p className="text-xs text-[#adb5bd] leading-relaxed">
+                  Rapid Gateway PKR (Merchant #{readiness?.rapidGateway.merchantId || '1367'}), PayPal REST v2
+                  ({readiness?.paypal.environment || 'sandbox'}), Manual Bank/Crypto, and ElectronicFirst Partner API v1.
+                </p>
+                <button type="button" onClick={() => setActiveTab('diagnostics')} className="lte-btn lte-btn-sm">
+                  Run Gateway Diagnostics →
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* ══════════════ META CHANNEL TABS ══════════════ */}
+      {activeTab === 'meta-facebook' && <MetaFacebookView onShowToast={onShowToast} />}
+      {activeTab === 'meta-instagram' && <MetaInstagramView onShowToast={onShowToast} />}
+      {activeTab === 'meta-whatsapp' && <MetaWhatsappView onShowToast={onShowToast} />}
 
       {/* ══════════════ TAB 2: ADMIN-ONLY WORLDWIDE EXTRACTION & SYNC ══════════════ */}
       {activeTab === 'extraction' && (
@@ -1167,7 +1258,7 @@ export function AdminPanelView({
                       aria-label={`Status for ${inq.id}`}
                       className="pb-input px-3 py-1.5 text-xs w-auto font-bold"
                     >
-                      {(['NEW', 'CONTACTED', 'QUOTED', 'WON'] as const).map((st) => (
+                      {(['NEW', 'CONTACTED', 'QUOTED', 'WON', 'LOST'] as const).map((st) => (
                         <option key={st} value={st} className="bg-[#051239]">
                           {st}
                         </option>
@@ -1180,7 +1271,7 @@ export function AdminPanelView({
           </section>
 
           {/* Unified Orders Desk (All 3 Sections) */}
-          <div className="-mx-4 sm:-mx-6 -my-8">
+          <div>
             <OrdersView
               orders={orders}
               onRefreshOrders={onRefreshAll}
@@ -1209,7 +1300,7 @@ export function AdminPanelView({
 
       {/* ══════════════ TAB 7: GATEWAY DIAGNOSTICS (ADMIN ONLY) ══════════════ */}
       {activeTab === 'diagnostics' && (
-        <div className="-mx-4 sm:-mx-6 -my-8">
+        <div>
           <IntegrationsView
             readiness={readiness}
             syncStatus={syncStatus}
@@ -1220,6 +1311,8 @@ export function AdminPanelView({
           />
         </div>
       )}
-    </main>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -68,6 +68,60 @@ async function saveOrdersData(env, data) {
 }
 
 // ---------------------------------------------------------------------------
+// Meta Graph API (Facebook Page · Instagram · WhatsApp Business)
+// Uses a Conversions API System User token stored as the META_ACCESS_TOKEN
+// worker secret. Page-level calls (inbox, replies) use the Page access token
+// derived from /me/accounts. Nothing here is exposed on the storefront: every
+// route lives under /api/admin/* and requires the admin bearer token.
+// ---------------------------------------------------------------------------
+
+const GRAPH_BASE = 'https://graph.facebook.com/v23.0';
+const META_CACHE_MS = 10 * 60 * 1000;
+
+let metaPageSession = null; // { pageId, pageName, token, at }
+
+function metaToken(env) {
+  const t = env && env.META_ACCESS_TOKEN ? String(env.META_ACCESS_TOKEN).trim() : '';
+  return t;
+}
+
+async function graphGet(edge, params, token) {
+  const qs = new URLSearchParams({ ...(params || {}), access_token: token });
+  const res = await fetch(`${GRAPH_BASE}${edge}?${qs.toString()}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) || `Graph API error ${res.status}`;
+    throw new Error(msg);
+  }
+  return data;
+}
+
+async function metaPageSessionFor(env) {
+  if (metaPageSession && Date.now() - metaPageSession.at < META_CACHE_MS) return metaPageSession;
+  const sysToken = metaToken(env);
+  if (!sysToken) throw new Error('META_ACCESS_TOKEN is not configured on this worker.');
+  const pages = await graphGet('/me/accounts', { fields: 'id,name,access_token' }, sysToken);
+  const page = (pages.data || [])[0];
+  if (!page) throw new Error('No Facebook Page is assigned to this system user yet.');
+  metaPageSession = {
+    pageId: String(page.id),
+    pageName: String(page.name || 'Facebook Page'),
+    token: String(page.access_token || sysToken),
+    at: Date.now(),
+  };
+  return metaPageSession;
+}
+
+async function metaGrantedPermissions(sysToken) {
+  try {
+    const perms = await graphGet('/me/permissions', {}, sysToken);
+    return (perms.data || []).filter((p) => p.status === 'granted').map((p) => p.permission);
+  } catch {
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Catalog helpers (mirror server/catalogStore.ts)
 // ---------------------------------------------------------------------------
 
@@ -656,6 +710,230 @@ export default {
           },
           generatedAt: new Date().toISOString(),
         });
+      }
+
+      // ---- Meta channel: Facebook Page + Messenger inbox ----
+      if (path === '/api/admin/meta/facebook' && method === 'GET') {
+        try {
+          const session = await metaPageSessionFor(env);
+          const page = await graphGet(
+            `/${session.pageId}`,
+            { fields: 'id,name,category,fan_count,link,verification_status,picture{url}' },
+            session.token,
+          ).catch(() => ({ id: session.pageId, name: session.pageName }));
+          let conversations = [];
+          let inboxError = null;
+          try {
+            const convs = await graphGet(
+              `/${session.pageId}/conversations`,
+              { fields: 'id,participants,message_count,snippet,unread_count,updated_time', limit: '12' },
+              session.token,
+            );
+            const raw = (convs.data || []).slice(0, 6);
+            conversations = await Promise.all(
+              raw.map(async (c) => {
+                const customer = (c.participants && c.participants.data || []).find((p) => p.id !== session.pageId);
+                let messages = [];
+                try {
+                  const ms = await graphGet(
+                    `/${c.id}/messages`,
+                    { fields: 'id,from{name,id},message,created_time', limit: '25' },
+                    session.token,
+                  );
+                  messages = (ms.data || [])
+                    .map((m) => ({
+                      id: m.id,
+                      fromId: m.from && m.from.id,
+                      fromName: m.from && m.from.name,
+                      text: m.message || '',
+                      attachment: !m.message,
+                      createdAt: m.created_time,
+                    }))
+                    .reverse(); // chronological order for the thread UI
+                } catch (e) {
+                  messages = [];
+                  inboxError = e.message;
+                }
+                return {
+                  id: c.id,
+                  customer: customer
+                    ? { id: customer.id, name: customer.name || 'Facebook user' }
+                    : { id: '', name: 'Facebook user' },
+                  messageCount: c.message_count || messages.length,
+                  snippet: c.snippet || '',
+                  unreadCount: c.unread_count || 0,
+                  updatedTime: c.updated_time || null,
+                  messages,
+                };
+              }),
+            );
+          } catch (e) {
+            inboxError = e.message;
+          }
+          return json({
+            ok: true,
+            connected: true,
+            page,
+            conversations,
+            inboxError,
+            fetchedAt: new Date().toISOString(),
+          });
+        } catch (err) {
+          return json({ ok: true, connected: false, error: err.message, conversations: [] }, 200);
+        }
+      }
+
+      // ---- Meta channel: send a Facebook Messenger reply ----
+      if (path === '/api/admin/meta/facebook/reply' && method === 'POST') {
+        const body = await readBody(request);
+        const { recipientId, message } = body;
+        if (!recipientId || !message || !String(message).trim()) {
+          return json({ error: 'recipientId and message are required.' }, 400);
+        }
+        try {
+          const session = await metaPageSessionFor(env);
+          const res = await fetch(`${GRAPH_BASE}/me/messages?access_token=${encodeURIComponent(session.token)}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              recipient: { id: String(recipientId) },
+              messaging_type: 'RESPONSE',
+              message: { text: String(message).slice(0, 2000) },
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const msg = (data && data.error && data.error.message) || 'Messenger send failed.';
+            return json({ ok: false, error: msg }, 200);
+          }
+          return json({ ok: true, result: data, sentAt: new Date().toISOString() });
+        } catch (err) {
+          return json({ ok: false, error: err.message }, 200);
+        }
+      }
+
+      // ---- Meta channel: Instagram business account ----
+      if (path === '/api/admin/meta/instagram' && method === 'GET') {
+        try {
+          const session = await metaPageSessionFor(env);
+          const linked = await graphGet(
+            `/${session.pageId}`,
+            { fields: 'instagram_business_account{id}' },
+            session.token,
+          ).catch(() => null);
+          const igId = linked && linked.instagram_business_account && linked.instagram_business_account.id;
+          if (!igId) {
+            return json({
+              ok: true,
+              connected: false,
+              error: 'No Instagram Business account is linked to the Playbeat Digital page.',
+            });
+          }
+          const profile = await graphGet(
+            `/${igId}`,
+            { fields: 'id,username,followers_count,media_count,profile_picture_url,biography,website' },
+            session.token,
+          ).catch(() => null);
+          let media = [];
+          let mediaError = null;
+          try {
+            const md = await graphGet(
+              `/${igId}/media`,
+              { fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count', limit: '18' },
+              session.token,
+            );
+            media = md.data || [];
+          } catch (e) {
+            mediaError = e.message;
+          }
+          return json({ ok: true, connected: true, profile, media, mediaError, fetchedAt: new Date().toISOString() });
+        } catch (err) {
+          return json({ ok: true, connected: false, error: err.message, media: [] }, 200);
+        }
+      }
+
+      // ---- Meta channel: WhatsApp Business ----
+      if (path === '/api/admin/meta/whatsapp' && method === 'GET') {
+        const sysToken = metaToken(env);
+        if (!sysToken) {
+          return json({
+            ok: true,
+            connected: false,
+            error: 'META_ACCESS_TOKEN is not configured on this worker.',
+            permissions: [],
+          });
+        }
+        const permissions = (await metaGrantedPermissions(sysToken)).filter((p) => p.startsWith('whatsapp'));
+        let waba = null;
+        let error = null;
+        try {
+          const list = await graphGet(
+            '/me/whatsapp_business_accounts',
+            { fields: 'id,name,account_review_status,messaging_limit_tier' },
+            sysToken,
+          );
+          const first = (list.data || [])[0];
+          if (first) {
+            const [phones, templates] = await Promise.all([
+              graphGet(`/${first.id}/phone_numbers`, { fields: 'id,display_phone_number,verified_name,quality_rating' }, sysToken).catch(() => ({ data: [] })),
+              graphGet(`/${first.id}/message_templates`, { fields: 'name,status,language', limit: '20' }, sysToken).catch(() => ({ data: [] })),
+            ]);
+            waba = {
+              ...first,
+              phoneNumbers: phones.data || [],
+              templates: templates.data || [],
+            };
+          }
+        } catch (err) {
+          error = err.message;
+        }
+        return json({
+          ok: true,
+          connected: !!waba,
+          waba,
+          error,
+          permissions,
+          note: waba
+            ? undefined
+            : 'No WhatsApp Business Account is assigned to this system user yet. In Meta Business Settings → Business assets, add the WhatsApp account to this system user to bring the WhatsApp Cloud inbox into this panel.',
+          fetchedAt: new Date().toISOString(),
+        });
+      }
+
+      // ---- Meta channel: dashboard overview badges ----
+      if (path === '/api/admin/meta/overview' && method === 'GET') {
+        const sysToken = metaToken(env);
+        const overview = {
+          facebook: null,
+          instagram: null,
+          whatsapp: { connected: false, configured: !!sysToken },
+          fetchedAt: new Date().toISOString(),
+        };
+        if (!sysToken) return json({ ok: true, ...overview });
+        try {
+          const session = await metaPageSessionFor(env);
+          const page = await graphGet(
+            `/${session.pageId}`,
+            { fields: 'id,name,fan_count,category,link' },
+            session.token,
+          ).catch(() => null);
+          if (page) overview.facebook = page;
+          const linked = await graphGet(
+            `/${session.pageId}`,
+            { fields: 'instagram_business_account{id,username,followers_count,media_count}' },
+            session.token,
+          ).catch(() => null);
+          if (linked && linked.instagram_business_account) overview.instagram = linked.instagram_business_account;
+          try {
+            const wabaList = await graphGet('/me/whatsapp_business_accounts', { fields: 'id,name' }, sysToken);
+            overview.whatsapp.connected = (wabaList.data || []).length > 0;
+          } catch {
+            overview.whatsapp.connected = false;
+          }
+        } catch (err) {
+          overview.error = err.message;
+        }
+        return json({ ok: true, ...overview });
       }
 
       if ((path === '/api/admin/electronicfirst/sync' || path === '/api/electronicfirst/sync') && method === 'POST') {
