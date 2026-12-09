@@ -1,0 +1,20 @@
+name = "playbeat-digital"
+compatibility_date = "2024-12-01"
+pages_build_output_dir = "dist"
+
+[build]
+command = "npm run build"
+cwd = "."
+
+[[kv_namespaces]]
+binding = "ELECTRONICFIRST_CACHE"
+id = "your-kv-namespace-id-here"
+preview_id = "your-preview-kv-namespace-id-here"
+
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "playbeat-assets"
+preview_bucket_name = "playbeat-assets-preview"
+
+[vars]
+NODE_ENV = "production"
