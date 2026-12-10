@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#020817" />
+    <title>Playbeat Digital — ElectronicFirst Worldwide Storefront</title>
+    <meta
+      name="description"
+      content="Playbeat Digital — ElectronicFirst Worldwide digital keys, game passes, gift cards, and software with Rapid Gateway PKR, PayPal USD, and Manual checkout."
+    />
+    <meta property="og:title" content="Playbeat Digital — ElectronicFirst Worldwide Storefront" />
+    <meta
+      property="og:description"
+      content="Genuine ElectronicFirst Worldwide digital keys with instant delivery, Rapid Gateway PKR, PayPal International, and Manual checkout."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Google Analytics 4 (GA4) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-J3DJM463ZH"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag('js', new Date());
+      gtag('config', 'G-J3DJM463ZH');
+      // SPA route tracking: fire page_view on every client-side navigation
+      (function () {
+        var lastPath = null;
+        function trackSpaPage() {
+          var path = window.location.pathname + window.location.search + window.location.hash;
+          if (path === lastPath) return;
+          lastPath = path;
+          gtag('event', 'page_view', {
+            page_title: document.title,
+            page_location: window.location.href,
+            page_path: window.location.pathname + window.location.search,
+          });
+        }
+        var origPush = history.pushState;
+        history.pushState = function () {
+          origPush.apply(this, arguments);
+          trackSpaPage();
+        };
+        var origReplace = history.replaceState;
+        history.replaceState = function () {
+          origReplace.apply(this, arguments);
+          trackSpaPage();
+        };
+        window.addEventListener('popstate', trackSpaPage);
+        window.addEventListener('hashchange', trackSpaPage);
+      })();
+    </script>
+    <!-- Google AdSense: site ownership verification + Auto Ads loader (ca-pub-9777611286139666) -->
+    <meta name="google-adsense-account" content="ca-pub-9777611286139666" />
+    <script
+      async
+      src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9777611286139666"
+      crossorigin="anonymous"
+    ></script>
+    <script type="module" crossorigin src="/assets/index-DudOuokx.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Bkn-UdOc.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
