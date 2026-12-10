@@ -1,0 +1,33 @@
+name = "playbeat-digital"
+account_id = "334b708ffc14a0b4d48ebfa47634b423"
+main = "cloudflare/worker.ts"
+compatibility_date = "2026-01-15"
+workers_dev = true
+keep_vars = true
+
+routes = [
+  { pattern = "playbeat.digital/*", zone_id = "a38cb9a866b954c15e3c0f277018e252" },
+  { pattern = "admin.playbeat.digital/*", zone_id = "a38cb9a866b954c15e3c0f277018e252" }
+]
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/auth/*", "/ads.txt"]
+
+[[kv_namespaces]]
+binding = "PLAYBEAT_KV"
+id = "bcc870e4a4b24a08b7b110a1c86a7b3e"
+
+[[d1_databases]]
+binding = "SALES_DB"
+database_name = "playbeat-sales-agent"
+database_id = "6d05b990-0dbc-4a7a-b416-0cab5cd8aea9"
+
+[vars]
+PRIMARY_DOMAIN = "playbeat.digital"
+ADMIN_DOMAIN = "admin.playbeat.digital"
+GA_MEASUREMENT_ID = "G-3B2WXX8B62"
+ADSENSE_CLIENT_ID = "ca-pub-8299018145418498"
+ADSENSE_PUBLISHER_ID = "pub-8299018145418498"

@@ -1,0 +1,67 @@
+name: Deploy PlayBeat Digital to Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    name: Build & Deploy Storefront + Admin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --force
+
+      - name: Typecheck & Build
+        run: npm run lint && npm run build
+        env:
+          APP_URL: ${{ secrets.APP_URL || 'https://playbeat.digital' }}
+          PRIMARY_DOMAIN: ${{ secrets.PRIMARY_DOMAIN || 'playbeat.digital' }}
+          ADMIN_DOMAIN: ${{ secrets.ADMIN_DOMAIN || 'admin.playbeat.digital' }}
+          USD_TO_PKR_RATE: ${{ secrets.USD_TO_PKR_RATE || '278.5' }}
+          ELECTRONICFIRST_API_KEY: ${{ secrets.ELECTRONICFIRST_API_KEY }}
+          ELECTRONICFIRST_API_BASE: ${{ secrets.ELECTRONICFIRST_API_BASE }}
+          PAYPAL_ENV: ${{ secrets.PAYPAL_ENV }}
+          PAYPAL_CLIENT_ID: ${{ secrets.PAYPAL_CLIENT_ID }}
+          PAYPAL_CLIENT_SECRET: ${{ secrets.PAYPAL_CLIENT_SECRET }}
+          RAPID_ENV: ${{ secrets.RAPID_ENV }}
+          RAPID_BASE_URL: ${{ secrets.RAPID_BASE_URL }}
+          RAPID_MERCHANT_ID: ${{ secrets.RAPID_MERCHANT_ID }}
+          RAPID_CLIENT_ID: ${{ secrets.RAPID_CLIENT_ID }}
+          RAPID_CLIENT_SECRET: ${{ secrets.RAPID_CLIENT_SECRET }}
+          RAPID_SIGNING_SALT: ${{ secrets.RAPID_SIGNING_SALT }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          ADMIN_PASSCODE: ${{ secrets.ADMIN_PASSCODE }}
+          GA_MEASUREMENT_ID: ${{ secrets.GA_MEASUREMENT_ID }}
+          ADSENSE_CLIENT_ID: ${{ secrets.ADSENSE_CLIENT_ID }}
+          ADSENSE_PUBLISHER_ID: ${{ secrets.ADSENSE_PUBLISHER_ID }}
+          ADSENSE_SLOT_HOME: ${{ secrets.ADSENSE_SLOT_HOME }}
+          ADSENSE_SLOT_CATEGORY: ${{ secrets.ADSENSE_SLOT_CATEGORY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+
+      - name: Deploy Cloudflare Worker + Assets (playbeat.digital & admin.playbeat.digital)
+        run: npx --yes wrangler@4.172.1 deploy --keep-vars
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy Cloudflare Pages (dist)
+        run: npx --yes wrangler@4.172.1 pages deploy dist --project-name=${{ secrets.CLOUDFLARE_PAGES_PROJECT || 'playbeat-digital' }} --branch=main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

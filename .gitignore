@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+data/admin-auth.json
+data/orders.json
+data/analytics.json
+data/users.json
+.aistudio/
+.wrangler/
