@@ -22,8 +22,8 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install dependencies
-        run: npm install --force
+      - name: Install production dependencies only
+        run: npm install --omit=dev --force
 
       - name: Build
         run: npm run build
